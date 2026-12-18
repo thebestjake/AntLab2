@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.egg-info/
+
+# ---------------------------------------------------------------------------
+# Virtual environments
+# ---------------------------------------------------------------------------
+.venv/
+venv/
+env/
+ENV/
+
+# ---------------------------------------------------------------------------
+# Tooling caches
+# ---------------------------------------------------------------------------
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.cache/
+
+# ---------------------------------------------------------------------------
+# Editor / IDE
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+*.swo
+*.mp4
+
+# ---------------------------------------------------------------------------
+# OS noise
+# ---------------------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# ---------------------------------------------------------------------------
+# Scratch / work-in-progress notes. A dated feature plan (PLAN.md) is working
+# scaffolding, not documentation: what survives is the loop in README §9 and the
+# tests, so plan files stay local. Uncomment the rest if you keep notes here.
+# ---------------------------------------------------------------------------
+PLAN.md
+plan-*.md
+# WIP/
+# notes/
+
+# ---------------------------------------------------------------------------
+# NOTE: docs/out/** is PlantUML output generated from the .puml sources under
+# docs/diagrams/. It is deliberately NOT ignored, because a reader of the repo
+# should not have to install Java to see the design, and the whole set is well
+# under a megabyte. If you would rather keep generated files out of history,
+# add:
+#     docs/out/
+# ---------------------------------------------------------------------------

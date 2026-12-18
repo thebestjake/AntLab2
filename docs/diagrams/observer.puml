@@ -1,0 +1,72 @@
+@startuml observer
+title Subject / Observer / Changed - one notification channel, four meanings
+
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #444444
+skinparam defaultFontSize 12
+
+class Subject {
+  -_observers: list[Observer]
+  +register(call_back_or_observer): Observer
+  +register_observer(observer)
+  +unregister_observer(observer)
+  +clear_observers()
+  +observer_count: int
+  +update(what: Changed, step: int = 0)
+}
+
+class Observer {
+  -_call_back: Callable[[Notification], None]
+  +update(notification)
+  +call_back: Callable
+  ..
+  equality is identity, so the same\nbound method registered twice\nstays two observers
+}
+
+class Notification {
+  +what: Changed
+  +step: int = 0
+}
+
+enum Changed {
+  TICKED
+  RULES_CHANGED
+  ANTS_CHANGED
+  COLORS_CHANGED
+}
+
+Subject "1" o-- "0..*" Observer
+Subject ..> Notification : one per update, then\ndelivered to every observer
+Notification --> Changed
+
+LangtonAntModel *-- Subject : exposed as .subject
+
+note right of Changed
+  The enum carries the whole reset contract:
+
+  **TICKED** - the world moved one step. Repaint the
+  journal's diff, the step counter, the stats.
+
+  **RULES_CHANGED** - a new ruleset may leave cells
+  holding states the new ruleset has no rule for, so
+  this is the one notification allowed to clear the
+  canvas.
+
+  **ANTS_CHANGED** - placements and ant-head colours
+  changed: markers, stats rows, the legend's ant rows.
+
+  **COLORS_CHANGED** - a picked colour, the heat-map
+  switch, or a new `range(x)`. Repaint everything, and
+  touch nothing about the run. Every test that cares
+  about "colours never reset the world" asserts this
+  enum is the one that fired.
+end note
+
+note bottom of Subject
+  Views never poll. The controller registers one callback
+  and dispatches on `what`, which is why a view can be
+  replaced or rebuilt mid-run without the model noticing,
+  and why `shutdown()` clearing observers is enough to
+  stop a window from being addressed after close.
+end note
+@enduml

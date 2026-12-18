@@ -1,0 +1,85 @@
+@startuml visitor
+title The Visitor pattern, doing design work: 4 ant types x 4 visitors
+
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #444444
+skinparam defaultFontSize 12
+
+abstract class AntHead {
+  +ant_id: int
+  +label: str
+  +state: int
+  +pos_x / pos_y / direction
+  +turn(offset)
+  +advance()
+  +reset_to_start()
+  +copy_state_from(other)
+  +{abstract} accept(visitor): Rule
+}
+
+class NormalAntHead
+class ColorAntHead
+class StraightAntHead
+class UTurnAntHead
+
+NormalAntHead --|> AntHead
+ColorAntHead --|> AntHead
+StraightAntHead --|> AntHead
+UTurnAntHead --|> AntHead
+
+abstract class AntHeadVisitor {
+  #_world: World
+  +ANT_TYPE: type[AntHead]
+  +name: str
+  +{static} grammar(): Grammar
+  +visit_NormalAntHead(ant): Rule
+  +visit_ColorAntHead(ant): Rule
+  +visit_StraightAntHead(ant): Rule
+  +visit_UTurnAntHead(ant): Rule
+  -_step(ant): Rule
+  -_incompatible(ant): IncompatibleAntTypeError
+  +describe_cell(x, y): WorldCell
+}
+
+class NormalAntHeadVisitor
+class ColorAntHeadVisitor
+class StraightAntHeadVisitor
+class UTurnAntHeadVisitor
+
+NormalAntHeadVisitor --|> AntHeadVisitor
+ColorAntHeadVisitor --|> AntHeadVisitor
+StraightAntHeadVisitor --|> AntHeadVisitor
+UTurnAntHeadVisitor --|> AntHeadVisitor
+
+AntHeadVisitor --> World : reads and writes cells
+NormalAntHeadVisitor ..> NormalAntHead : the only pair that works
+ColorAntHeadVisitor ..> ColorAntHead
+StraightAntHeadVisitor ..> StraightAntHead
+UTurnAntHeadVisitor ..> UTurnAntHead
+
+note right of AntHead
+  `ant.accept(visitor)` is the double dispatch: the
+  ant's class picks the visit method, so a new ant
+  type cannot be wired to the wrong visitor by
+  forgetting a branch somewhere else.
+end note
+
+note bottom of AntHeadVisitor
+  The three combinations a visitor cannot handle raise
+  **IncompatibleAntTypeError** instead of doing nothing
+  silently, which turns the pattern itself into the
+  runtime guard: 12 of the 16 pairs are refused, and
+  `set_visitor_type` converts ants in place instead of
+  dropping them, so changing ant type never costs the
+  user their placements.
+end note
+
+note as NStep
+  Every visitor ends in the same `_step`: turn by the
+  state's Rule, advance if the Rule moves, write the
+  ant's state back, then `World.step_cell` for the cell.
+  Grammar is defined once, on the visitor class, so the
+  visitor and the parser cannot drift apart.
+end note
+NStep .. AntHeadVisitor
+@enduml

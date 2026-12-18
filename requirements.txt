@@ -1,0 +1,3 @@
+# Runtime dependencies.
+# Dev/test tooling lives in requirements-dev.txt
+PyQt6>=6.4.0

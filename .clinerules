@@ -1,0 +1,46 @@
+# Cline rules — Ant Lab
+
+**Read `AGENTS.md` (repo root) first — it is the canonical project brief.**
+Non-negotiables, inlined so they survive even if you skip it:
+
+1. All code lives in `src/`, which is a SOURCE ROOT, not a package. No
+   `src/__init__.py`. Imports are always bare (`from model.world import ...`);
+   never `src.` prefixed. `python app.py` and `pytest` run
+   from inside `src/`.
+2. Layering is one-way: view → controller → model. `model/` and `utility/`
+   must never import PyQt6 — AST guards enforce this. `view/` may call into
+   Qt-free `utility/` maths (e.g. `utility/hsv_wheel.py`) but never `model/`
+   or `controller/`.
+3. Active tooling config is `src/pyproject.toml` (`qt_api = "pyqt6"` is
+   pinned — never pass `--qt-api`). The root `pyproject.toml` is dead legacy.
+4. On Nix: `nix develop`, then `antlab` / `antlab-test` / `ruff check src`.
+   Elsewhere: `cd src && python -m pytest`. Expect 828 tests passing.
+5. Test-first for model changes; the QTimer never free-runs in tests; views
+   only emit intent signals and never act on their own clicks.
+6. `COLORS_CHANGED` repaints and must never reset the world; only
+   `RULES_CHANGED` resets. Colours are derived by `utility/palette.py`, and a
+   user's pick is an override on `LangtonAntModel` that survives Clear, presets
+   and rule edits. Every swatch in the Colors panel is pickable (states, the
+   canvas/state 0, each ant head) and a press carries a Qt-free
+   `utility.color_keys.ColorKey` — never a bare int. Heat-map mode
+   (`LangtonAntModel.heatmap_enabled`, also `COLORS_CHANGED`) colours cells by
+   `visit_count` through the second ramp in `utility/palette.py`: one continuous hue
+   interpolation, linear in visits, from 1 visit to the run's **live**
+   `World.max_visit_count` (kept per step by `World.step_cell`, so the scale never
+   lags the pattern and no frame scans the cells). The controller rescales the whole
+   canvas only on a frame where that maximum moved, and only the cells whose colour
+   changed. No bands, no `heat_stops`, no pinned margin — retired. The heat legend is
+   a header naming the span plus the pickable canvas row; the Stats panel keeps only
+   `Busiest cell`. A `range(x) = __` field (shown only while heat mode is on) holds the
+   arithmetic applied to each count before it is normalised — `x` by default, `sqrt(x)`,
+   `log(x)`, `pow(x, 2)` — compiled by `model/heat_range.py` through an AST whitelist that
+   refuses attributes, other names and every builtin; `LangtonAntModel.set_heat_range`
+   raises `HeatRangeError` and keeps the last good range, leaving the field's text alone.
+   A missing value is NaN and paints cold, never a raise.
+7. Rule strings pass through two grammars in one order: `model/rule_macro.py`
+   expands groups and repeat counts (`(RL)3`, `R5L`, `((RR)2L)2`) to the flat
+   one-symbol-per-state string, and `model/rule_parser.py` then validates *that*
+   against the ant type's `Grammar`. The flat string is always the internal form
+   (`World.rules`, `LangtonAntModel.rule_string`); `rule_name` is a display label
+   holding the typed spelling. Applying a rule string never rewrites the
+   editable box — only a preset load or an ant-type fallback does.

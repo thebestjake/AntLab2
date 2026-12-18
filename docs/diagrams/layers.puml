@@ -1,0 +1,83 @@
+@startuml layers
+'!theme plain
+title Ant Lab - the four layers, and which imports are allowed
+
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam ArrowColor #444444
+skinparam defaultFontSize 13
+
+package "view  (PyQt6)" #EFF6FF {
+  [MainWindow] as MW
+  [GridView] as GV
+  [ZoomOverlay] as ZO
+  [ColorPicker] as CP
+}
+
+package "controller" #FFF7ED {
+  [SimulationController] as SC
+  [QTimer] as QT
+}
+
+package "model  (Qt-free)" #F0FDF4 {
+  [LangtonAntModel] as LAM
+  [World] as WD
+  [ants / visitors] as ANT
+  [rule_macro / rule_parser] as RP
+  [heat_range] as HR
+  [presets] as PR
+  [rules / stats / cell] as RS
+}
+
+package "utility  (stdlib only)" #FEF9C3 {
+  [observer - Subject / Observer / Changed] as OBS
+  [palette - state ramp + heat ramp] as PAL
+  [hsv_wheel - colour-wheel maths] as HSV
+  [color_keys - ColorKey] as CK
+}
+
+[MW] ..> [SC] : only through\nintent signals
+[SC] --> [MW] : setters only
+[MW] *-- [GV]
+[MW] *-- [ZO]
+[MW] *-- [CP]
+[GV] *-- [ZO] : floats over the canvas
+[CP] ..> [CK] : a swatch press\ncarries the slot
+[SC] --> [LAM]
+[SC] ..> [PAL]
+[SC] ..> [CK]
+[SC] ..> [PR]
+[MW] ..> [HSV] : Qt-free maths
+[SC] --> [QT]
+[LAM] --> [WD]
+[LAM] --> [ANT]
+[LAM] --> [RP]
+[LAM] --> [HR]
+[LAM] --> [RS]
+[LAM] ..> [PAL]
+[LAM] ..> [OBS] : one Subject, four\nChanged meanings
+[WD] ..> [RS]
+
+note bottom of "model  (Qt-free)"
+  No PyQt6 import anywhere in **model/** or **utility/** -
+  an AST guard (src/tests/test_package_structure.py) fails
+  the suite if one appears, so these tests run headless.
+end note
+
+note bottom of "view  (PyQt6)"
+  **view/** may call Qt-free maths in utility, but may never
+  import model or controller. The view only reports intent;
+  it never changes the world on its own click.
+end note
+
+note right of SC
+  The controller is the only place the two halves meet:
+  signals in, model calls, setters out. It never reaches
+  into a widget (no findChild, no layout poking).
+end note
+
+note bottom of "utility  (stdlib only)"
+  src/ is a **source root**, not a package: imports are bare
+  (`from model.world import World`), never `src.`-prefixed.
+end note
+@enduml

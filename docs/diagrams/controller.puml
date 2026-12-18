@@ -1,0 +1,105 @@
+@startuml controller
+title SimulationController: signals in, model calls, setters out - and the repaint diff
+
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #444444
+skinparam defaultFontSize 12
+
+class SimulationController {
+  +window: MainWindow
+  +model: LangtonAntModel
+  +timer: QTimer
+  +preset_key: str
+  +steps_per_tick: int
+  --
+  -_painted: dict[(int,int) -> hex]
+  -_last_bounds: (int,int,int,int) | None
+  -_palette: tuple[hex, ...]
+  -_heat_scale: int
+  -_heat_colors: dict[int -> hex]
+  -_heat_range_expression: str
+  -_heat_transform: callable | None
+  -_selected_ant_id: int | None
+  -_batch_depth / _batch_pending: int / bool
+  --
+  .. handlers (one per intent signal) ..
+  +on_preset(key) / load_preset(key)
+  +on_ant_type(name) / on_rule_string(text)
+  +on_start() / on_pause() / on_stop() / on_step()
+  +on_steps_per_tick(value)
+  +on_place_ant(x, y, direction) / on_reset()
+  +on_ant_selected(ant_id)
+  +on_zoom_in() / on_zoom_out()
+  +on_color_requested(key) / on_color_committed(key, hex)
+  +on_reset_colors()
+  +on_heatmap(enabled) / on_heat_range(expression)
+  .. model -> view ..
+  -_on_notification(n)
+  -_sync_view() / _sync_stats() / _sync_markers()
+  -_sync_colour_rows() / _sync_static_panels()
+  -_sync_rules_display() / _sync_rule_input_box()
+  -_sync_canvas_colour() / _rebuild_palette()
+  .. repaint, the hot path ..
+  -_repaint_changed_cells()
+  -_repaint_all_cells()
+  -_sync_heat_scale(): bool
+  -_rescale_heat_map()
+  -_cell_colour(cell): hex
+  -_paint_at(pos, cell)
+  -_fit_if_bounds_changed()
+}
+
+class MainWindow
+class LangtonAntModel
+class QTimer
+class Changed <<enumeration>>
+
+SimulationController --> MainWindow : calls setters only
+SimulationController --> LangtonAntModel
+SimulationController *-- QTimer
+SimulationController ..> MainWindow : connects intent signals
+LangtonAntModel ..> Changed : publishes
+SimulationController ..> Changed : dispatches on it
+
+note right of SimulationController
+  The controller never reaches into a widget - no
+  findChild, no layout poking. It writes (label, value)
+  pairs and (label, hex, ColorKey) rows, and the view
+  decides how to lay them out.
+end note
+
+note as NNotif
+  One Subject, one handler, dispatched on the enum:
+
+  **TICKED**        -> diff the journal, sync step and stats
+  **ANTS_CHANGED**  -> markers, stats, legend rows
+  **RULES_CHANGED** -> rebuild palette, clear the canvas,
+                       fall back with the cells, refresh panels
+  **COLORS_CHANGED**-> full repaint + legend + stats,
+                       and never a world reset
+end note
+
+note as NRepaint
+  `World.step_cell` journals every cell it touched, which
+  is exactly the set whose visit count moved, so a frame
+  costs what the tick changed rather than what the run has
+  grown to. `_painted` is keyed by the **colour last drawn**,
+  so two readings that paint the same colour are one picture.
+
+  Heat mode adds one reason to repaint: when the busiest
+  cell moved, or the range function changed, every cell on
+  screen is being measured against a new scale - that is the
+  only frame that walks the whole pattern, and
+  `_rescale_heat_map` paints just the cells whose colour
+  the new scale changes.
+end note
+
+note bottom of QTimer
+  A tick never free-runs in tests: `on_step()` is called
+  directly. A batch of ticks (`steps` per timer firing)
+  syncs the view once at the end, via `_batch_depth`.
+end note
+
+NNotif .. SimulationController
+NRepaint .. SimulationController
+@enduml

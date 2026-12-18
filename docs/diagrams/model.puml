@@ -1,0 +1,184 @@
+@startuml model
+title The model layer (Qt-free): cells, world, rules, and the notification root
+
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #444444
+skinparam defaultFontSize 12
+
+class WorldCell {
+  +pos_x: int
+  +pos_y: int
+  +state: int
+  +visit_count: int
+  +pos: Pos
+  +cycle_state(state_count): int
+}
+
+class World {
+  -cell_map: dict[(int, int) -> WorldCell]
+  -_ruleset: list[Rule]
+  -_dirty: set[Pos]
+  -_max_visit_count: int
+  +rules: list[Rule]
+  +state_count: int
+  +rule_for_state(state): Rule
+  +set_rules(rules)
+  +get_cell(x, y): WorldCell
+  +peek_cell(x, y): WorldCell | None
+  +touched_cells: Iterable[WorldCell]
+  +touched_count: int
+  +painted_count: int
+  +cells_in(bounds): list[WorldCell]
+  +step_cell(cell): Rule
+  +take_dirty(): set[Pos]
+  +state_counts: dict[int, int]
+  +visit_count_histogram(): dict[int, int]
+  +max_visit_count: int
+  +bounds: Bounds | None
+  +bounds_padded(pad): Bounds | None
+  +clear()
+  +reset()
+}
+
+class Rule {
+  +symbol: str
+  +offset: int
+  +moves: bool
+  +apply(direction): int
+}
+
+class Grammar {
+  +rule_class: str
+  +symbols: str
+  +min_states: int
+  +max_states: int | None
+  +symbol_set(): frozenset[str]
+  +accepts(symbol): bool
+  +canonical(symbol): str
+  +describe_symbols(): str
+  +describe_length(): str
+}
+
+class SimStats {
+  +step: int
+  +ensure_ant(ant_id): AntStats
+  +record(ant_id, rule)
+  +advance_step()
+  +drop_ant(ant_id)
+  +ant_rows(): list[(int, int, dict)]
+  +total_moves: int
+}
+
+class HeatRange {
+  +expression: str
+  +value(visit_count): float
+  +evaluates_over(visit_counts): bool
+}
+
+class LangtonAntModel {
+  -_world: World
+  -_ants: list[AntHead]
+  -_visitor: AntHeadVisitor
+  -_stats: SimStats
+  -_subject: Subject
+  -_color_overrides: dict[int, HexColor]
+  -_blank_color: HexColor | None
+  -_ant_color_overrides: dict[int, HexColor]
+  -_heatmap: bool
+  -_heat_range: HeatRange
+  +subject: Subject
+  +world / stats / ants / visitor
+  +step_count / rule_string / rule_name
+  +set_rules(rules)
+  +set_rule_string(text)
+  +cell_color(state) / set_cell_color(state, hex)
+  +blank_color() / set_blank_color(hex)
+  +ant_color(slot) / set_ant_color(slot, hex)
+  +has_custom_colors() / reset_color_overrides()
+  +heatmap_enabled / set_heatmap_enabled(on)
+  +heat_range / set_heat_range(expression)
+  +set_visitor_type(name)
+  +add_ant(x, y, direction) / clear_ants()
+  +reset_ants() / reset()
+  +tick() / step(count)
+}
+
+class Subject {
+  -_observers: list[Observer]
+  +register(call_back): Observer
+  +register_observer(observer)
+  +unregister_observer(observer)
+  +clear_observers()
+  +update(what: Changed, step: int)
+}
+
+class Notification {
+  +what: Changed
+  +step: int
+}
+
+enum Changed {
+  TICKED
+  RULES_CHANGED
+  ANTS_CHANGED
+  COLORS_CHANGED
+}
+
+World "1" o-- "0..*" WorldCell : sparse; only touched\n_cells exist
+World "1" o-- "2..1000" Rule : the 5 shared Rule objects,\nindexed by state
+LangtonAntModel "1" *-- "1" World
+LangtonAntModel "1" *-- "1" SimStats
+LangtonAntModel "1" *-- "1" Subject : tick() publishes TICKED
+LangtonAntModel ..> HeatRange : the heat map's range(x)
+LangtonAntModel ..> Grammar : through model.rule_parser,\non commit
+Subject "1" o-- "0..*" Observer
+Subject ..> Notification : builds one per update
+Notification ..> Changed
+
+note right of World::step_cell
+  One call does four things, because all four are
+  already in hand: cycle the state, increment
+  visit_count, keep max_visit_count (the live top of
+  the heat ramp), and journal the position for the
+  renderer's diff.
+end note
+
+note bottom of LangtonAntModel
+  Colours are **overrides over a derived ramp**
+  (utility.palette), and they outlive Clear, preset
+  reloads and rule edits. That is why they live here:
+  state that volatile cannot be kept correct in a
+  view-adjacent object, and it changes the world
+  not at all.
+end note
+
+note bottom of Changed
+  RULES_CHANGED may reset the world;
+  COLORS_CHANGED (a picked colour, the heat map, a
+  range function) must never. Pinned by tests.
+end note
+
+note right of HeatRange
+  model/heat_range.py compiles the typed
+  `range(x) = ...` text through an AST whitelist.
+  compile_heat_range(text) raises HeatRangeError;
+  a value it cannot produce is NaN, not a raise.
+end note
+
+note bottom of Rule
+  Five shared objects only:
+  L=-1  S=0  R=+1  U=+2  N=0 (stay: the cell
+  increments, the ant does not travel).
+  len(rule_string) **is** the state count.
+end note
+
+note bottom of Grammar
+  Two grammars, one order: **model/rule_macro.py**
+  expands groups and repeat counts (`(RL)3` ->
+  `RLRLRL`, capped at 1000 states while building),
+  then **model/rule_parser.py** validates the flat
+  string against the ant type's Grammar. The flat
+  string is always the internal form; `rule_name`
+  keeps the typed spelling for the panels.
+end note
+@enduml

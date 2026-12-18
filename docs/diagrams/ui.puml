@@ -1,0 +1,80 @@
+@startuml ui
+title Ant Lab - the current window (what test_main_window.py pins a widget for)
+
+skinparam ArrowColor #444444
+skinparam defaultFontSize 12
+skinparam rectangle {
+  BackgroundColor<<panel>> #F8FAFC
+  BackgroundColor<<canvas>> #FFFFFF
+}
+
+rectangle "toolbar row" <<panel>> {
+  rectangle "preset (16)\nant type\nfacing" as placer
+  rectangle "x / y + **place ant**" as antbox
+  rectangle "**t=0**  steps/tick\n**play** **pause** **stop** **step** **clear**" as transport
+}
+
+rectangle "canvas (GridView)" <<canvas>> as grid {
+  rectangle "cells, painted by colour:\nset_cell(x,y,state,color) is state-aware;\npaint_cell(x,y,color) is state-blind - the heat map" as cells
+  rectangle "ant markers (a triangle per ant,\npointing its direction)" as markers
+}
+rectangle "zoom overlay\n(floating, fades in on hover)" as zoom
+rectangle "colour wheel picker\n(floating, beside the row pressed)" as picker
+
+rectangle "Rules panel" <<panel>> as rules {
+  rectangle "editable rule box\n(LR, (RL)3, R5L, LRSN...)" as rulebox
+  rectangle "grammar hint\n(symbols this ant type accepts)" as hint
+  rectangle "read-only rules:\n`LRRL = LRRL (4 states)`" as ruleview
+}
+
+rectangle "Colors panel" <<panel>> as colors {
+  rectangle "**[ ]** heat map (colour by visits)" as heatcheck
+  rectangle "`range(x) =`  [ x ]   sqrt, pow, log, x^2\n(shown only while the heat map is on)" as rangefield
+  rectangle "legend, in a scroll area:\n  cells | state 1..n | state 0 (blank)\n  ant heads (n) | one row per ant\nevery swatch is pickable" as legend
+  rectangle "**reset colours**" as resetcolors
+}
+
+rectangle "Stats panel (scroll area)\nWorld: steps, cells, touched, painted,\nbusiest cell, cells in state n, rule tallies\nAnt: selected ant via dropdown" <<panel>> as stats
+
+rectangle "status line (one QLabel, wraps rather than clips)" as status
+
+grid *-- zoom : parented to the canvas,\nnever in the layout
+colors ..> picker : a swatch press carries\na ColorKey, not an int
+placer --> transport
+placer -[hidden]right- antbox
+antbox -[hidden]right- transport
+rules -[hidden]down- colors
+colors -[hidden]down- stats
+grid -[hidden]right- rules
+
+note right of grid
+  Everything the canvas paints comes from the
+  controller's setters; the camera (zoom/pan, scene
+  rect) lives in the view only - the model never
+  learns the viewport, so it stays unbounded.
+end note
+
+note bottom of rangefield
+  The one control for what a visit count *means*.
+  `x` is the linear ramp; `log(x)` separates a
+  spiral's halving rings; `pow(x, 0.25)` lifts the
+  quiet cells. Accepted text recolours and never
+  resets; rejected text leaves the canvas and keeps
+  the typo, and the legend names the range in force.
+end note
+
+note bottom of legend
+  In heat mode the state rows give way to one header
+  naming the span and the range; a gradient has no
+  discrete colours to list, so nothing in the ramp is
+  pickable - the canvas and ant rows still are.
+end note
+
+note bottom of stats
+  The controller writes (label, value) pairs; the view
+  lays them out in two columns and pools the rows: a row
+  that leaves is hidden, not destroyed, because
+  unparenting an on-screen widget is how a panel hands the
+  window system a surface of its own.
+end note
+@enduml

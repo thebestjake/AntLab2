@@ -1,0 +1,48 @@
+@startuml seq_colour
+title A colour pick: a press carries a ColorKey, and the world is not touched
+
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+
+actor User
+participant "_ColorSwatch\n(view)" as S
+participant "MainWindow" as V
+participant "ColorPicker /\nColorWheel" as P
+participant "SimulationController" as C
+participant "LangtonAntModel" as M
+participant "GridView" as G
+
+User -> S : press a legend swatch
+S -> V : pressed(ColorKey)
+note right of S : `state:n` / `blank` / `ant:i` - never a\nbare int, since state 0, the canvas\nand ant slot 0 are all "zero"
+V -> C : color_requested(key)
+C -> M : cell_color(state) / blank_color() /\nant_color(slot)
+M --> C : the hex to open the wheel on
+C -> V : open_color_picker(key, hex)
+V -> P : open_for(key, hex, anchor)
+P -> P : wheel drag (utility.hsv_wheel does\nthe geometry; the widget only paints)
+User -> P : close the wheel (or Escape)
+P -> V : color_committed(key, hex)
+V -> C : color_committed(key, hex)
+C -> M : set_cell_color / set_blank_color /\nset_ant_color
+
+alt the colour was already the model's own
+  M --> C : False - nobody is notified
+  C -> V : set_status("... is already ...")
+else
+  M --> C : True, subject.update(COLORS_CHANGED, step)
+  C -> C : _rebuild_palette() / _sync_canvas_colour()
+  C -> G : clear_all() then paint every touched cell\n(a picked colour moves no cell's state, so\nthe journal has nothing to say about it)
+  C -> V : set_color_rows(...) - the legend's swatch\nis the same call that colours the canvas
+  C -> G : set_ant_markers(...) - ant-head colour is\nvisible on the marker too
+end
+
+note over C, G
+  COLORS_CHANGED may never reset the world. Only
+  RULES_CHANGED may, because a new ruleset can leave
+  cells holding states it has no rule for. Overrides
+  survive Clear, a preset reload and a rule edit; a
+  state's override is dropped only when that state stops
+  existing, and the canvas colour's never is.
+end note
+@enduml

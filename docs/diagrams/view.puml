@@ -1,0 +1,130 @@
+@startuml view
+title The view layer: widgets that report intent and setters that receive state
+
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #444444
+skinparam defaultFontSize 12
+
+class MainWindow {
+  .. intent signals (the only way out) ..
+  +preset_selected(str)
+  +ant_type_selected(str)
+  +rule_string_applied(str)
+  +start_requested()  +pause_requested()
+  +stop_requested()   +step_requested()
+  +steps_per_tick_changed(int)
+  +place_ant_requested(x, y, facing)
+  +reset_requested()
+  +ant_selected(ant_id)
+  +zoom_in_requested()  +zoom_out_requested()
+  +color_requested(ColorKey)
+  +color_committed(ColorKey, hex)
+  +reset_colors_requested()
+  +heatmap_toggled(bool)
+  +heat_range_applied(str)
+  .. setters (the only way in) ..
+  +set_running(running)
+  +set_status(message) / set_step_display(step)
+  +set_rule_text(text) / set_rule_string(text)
+  +set_grammar_hint(text)
+  +set_ant_types(entries) / set_facings(entries)
+  +set_color_rows(rows)
+  +set_world_stats(rows) / set_ant_stats(rows)
+  +set_ant_choices(choices, current)
+  +set_colors_customized(flag)
+  +set_heatmap_enabled(on) / heatmap_enabled()
+  +set_heat_range_visible(on) / set_heat_range_expression(text)
+  +open_color_picker(key, hex) / close_color_picker()
+  +set_zoom_display(zoom)
+}
+
+class GridView {
+  +set_cell(x, y, state, color)
+  +paint_cell(x, y, color) : state-blind, the heat map
+  +clear_cell(x, y) / clear_all()
+  +set_background_color(hex)
+  +set_ant_markers(markers)
+  +fit_to_bounds(bounds)
+  +set_zoom(factor) / zoom_in() / zoom_out()
+  +painted_count() / marker_count()
+  +cell_color(x, y)
+}
+
+class AntMarker {
+  +x: int
+  +y: int
+  +direction: int
+  +color: str
+}
+
+class ZoomOverlay {
+  +zoom_in_requested()
+  +zoom_out_requested()
+  +set_zoom_display(zoom)
+  +set_hovered(flag)
+}
+
+class ColorPicker {
+  +color_committed(ColorKey, hex)
+  +open_for(key, hex, anchor)
+  +cancel()
+  +is_picking(): bool
+}
+
+class ColorWheel {
+  +changed()
+  +set_hsv(h, s, v) / hsv()
+  +hex_color(): str
+}
+
+class _ColorSwatch {
+  +pressed(ColorKey)
+}
+
+class _StatRows {
+  +set_rows(rows)
+}
+
+class ColorKey {
+  +kind: str
+  +index: int
+  +{static} state(n) / blank() / ant(i)
+  +describe(): str
+}
+
+MainWindow *-- GridView
+MainWindow *-- ZoomOverlay : floats over the canvas
+MainWindow *-- ColorPicker : floats beside a row
+MainWindow *-- _StatRows : pooled rows, hidden\nnot destroyed
+ColorPicker *-- ColorWheel
+MainWindow ..> _ColorSwatch : one per legend row
+_ColorSwatch ..> ColorKey : a press carries the slot
+GridView *-- AntMarker
+ColorPicker ..> ColorKey
+ColorWheel ..> "utility.hsv_wheel" : Qt-free geometry
+
+note right of MainWindow
+  No model or controller import, no logic: a widget
+  that painted on its own click could not be tested
+  against the world it claims to show. Every test in
+  test_main_window.py asserts both halves - the intent
+  signal fires **and** the canvas did not change.
+  Nothing in the panels calls setToolTip: the legend
+  and Stats rows are rebuilt under a still cursor, and
+  a tooltip is a window of Qt's own.
+end note
+
+note bottom of GridView
+  Two paint paths on purpose: `set_cell` is state-aware
+  (state 0 means remove the item, so a blank cell is the
+  canvas showing through), while `paint_cell` is
+  state-blind, which is what lets the heat map draw a
+  cell that currently sits in state 0.
+end note
+
+note bottom of ColorKey
+  `state:n` / `blank` / `ant:i`, never a bare int:
+  state 0, the blank canvas and ant slot 0 are all
+  "zero", and three different colours.
+end note
+@enduml

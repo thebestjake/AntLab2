@@ -1,0 +1,55 @@
+@startuml seq_heat_range
+title Typing `range(x) = log(x)`: compiled before it is believed, recoloured never reset
+
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+
+actor User
+participant "heat_range_edit\n(view)" as F
+participant "MainWindow" as V
+participant "SimulationController" as C
+participant "LangtonAntModel" as M
+participant "model/heat_range.py" as H
+participant "utility/palette" as PA
+participant "GridView" as G
+
+User -> F : type `log(x)`, press Enter (or tab out)
+F -> V : returnPressed / editingFinished
+V -> C : heat_range_applied("log(x)")
+note right of V : the text is forwarded exactly as typed -\nvalidating and compiling it is not a\nview's business
+C -> M : set_heat_range("log(x)")
+M -> H : compile_heat_range(text)
+H -> H : parse to an AST, walk it against a whitelist\n(arithmetic, comparisons, a ternary, the name x,\nnumber literals, named maths functions)
+alt outside the whitelist - another name, an attribute,\na subscript, a lambda, an unknown function, a statement
+  H --> M : raise HeatRangeError("... only 'x' names the\nvisit count", quoting the text)
+  M --> C : HeatRangeError
+  C -> V : set_status("Rejected: ...")
+  note right of C : the field is **not** rewritten - that text is\nwhat the user has to fix - and nothing is\nrepainted: the canvas is still correct
+else compiles
+  M -> M : probe the counts the run actually holds\n(<= 256 samples)
+  alt a count the formula cannot answer for
+    M --> C : HeatRangeError("... has no value for a visit\ncount between 1 and N -- the map would go cold")
+    C -> V : set_status("Rejected: ...")
+  else
+    M -> M : install it, keep the canonical spelling\n(`x^2` -> `x**2`, padding dropped)
+    M --> C : True, subject.update(COLORS_CHANGED, step)
+    C -> V : set_heat_range_expression(canonical)
+    C -> C : _on_notification(COLORS_CHANGED)
+    C -> C : _sync_heat_scale() sees the expression moved\nand drops _heat_colors
+    C -> PA : heat_color(visit_count, max_visit_count, transform)
+    note right of PA : both ends stay anchored: one visit is cold,\nthe run's busiest cell hot, whatever the\nfunction does in between
+    C -> G : one pass - clear_all(), then paint_cell\nfor every touched cell
+    C -> V : set_color_rows(...) - the header now reads\n`cells (visits: 1-57, coldest to hottest,\nrange(x) = log(x))`
+    C -> V : set_status("Heat range set to range(x) = log(x): ...")
+  end
+end
+
+note over M, PA
+  A value the formula cannot produce is NaN, and the
+  palette puts NaN at the cold end: a cell where `1 / (x - 5)`
+  has a hole goes cold for that frame instead of raising in
+  the middle of a repaint. The model polices the counts the
+  run holds *now*, not the rest of the run - replacing a
+  scale the user chose, mid-run, would be worse.
+end note
+@enduml

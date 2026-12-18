@@ -1,0 +1,20 @@
+---
+description: Ant Lab layering and import rules for Python sources
+globs: src/**/*.py
+alwaysApply: false
+---
+
+Editing Ant Lab sources:
+
+- `src/` is a source root, not a package. Import bare: `from model.world import World`.
+  NEVER `src.model...` (namespace-package ambiguity; AST guard fails).
+- May never import PyQt6: `src/model/**`, `src/utility/**` (guard-enforced).
+- `src/view/**` may import PyQt6 and other view modules only.
+- `src/controller/**` may import anything but must not touch widget internals
+  (`findChild`, layout poking).
+- Model changes: test-first in `src/tests/test_<module>.py`; Qt-free tests stay
+  instant and display-free; never let the QTimer free-run in a test.
+- Conventions: directions 0=up,1=right,2=down,3=left; rules L=-1,S=0,R=+1,U=+2;
+  `len(rule_string)` is the state count; symbols case-sensitive.
+
+Canonical brief: `AGENTS.md`; model-layer decisions: `src/model/README.md`.

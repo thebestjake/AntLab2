@@ -1,0 +1,61 @@
+@startuml seq_tick
+title One tick: from a Play click to a repaint that costs what the tick changed
+
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+
+actor User
+participant "MainWindow\n(view)" as V
+participant "SimulationController" as C
+participant "QTimer" as T
+participant "LangtonAntModel" as M
+participant "AntHeadVisitor" as VS
+participant "World" as W
+participant "GridView\n(view)" as G
+
+User -> V : click **play**
+V -> C : start_requested()
+C -> T : start()
+note right of C : the timer never free-runs in tests;\n`on_step()` is called directly
+
+T -> C : timeout
+C -> M : step(steps_per_tick)
+activate M
+loop every ant, once per tick
+  M -> VS : ant.accept(visitor)
+  VS -> VS : look up Rule for the cell's state
+  VS -> W : write the cell, turn, advance
+  VS --> M : the Rule used
+  M -> M : stats.record(ant_id, rule)
+end
+M -> M : stats.advance_step()
+M --> C : subject.update(TICKED, step)
+deactivate M
+
+C -> C : _on_notification(TICKED)
+alt a batch is in flight (_batch_depth)
+  C -> C : mark _batch_pending and return\n(one sync per timer firing, not per tick)
+else
+  C -> W : take_dirty()
+  W --> C : the positions this tick touched
+  C -> C : _sync_heat_scale()
+  alt heat mode and (the busiest cell moved **or** `range(x)` changed)
+    C -> C : drop _heat_colors, then _rescale_heat_map()
+    C -> G : paint_cell(x, y, hex) for each cell whose\ncolour the new scale actually changes
+  else
+    C -> C : _cell_colour(cell) via _heat_colors cache\n(or the state palette when heat mode is off)
+    C -> G : _paint_at(pos, cell) - only where the\ncolour differs from the one last drawn
+  end
+  C -> V : set_step_display / set_world_stats /\nset_ant_stats / set_ant_choices
+  C -> G : fit_to_bounds(...) only if the bounds moved
+end
+
+note over C, G
+  Two caches carry the whole performance argument:
+  `_painted` (position -> colour last drawn) skips cells
+  that already look right, and `_heat_colors`
+  (visit count -> ramp colour) is valid until either the
+  run's `max_visit_count` moves or the range function
+  changes - both are checked in one place.
+end note
+@enduml

@@ -1,0 +1,20 @@
+---
+description: Ant Lab project overview, commands, and hard constraints (canonical doc: AGENTS.md)
+globs:
+alwaysApply: true
+---
+
+Ant Lab: PyQt6 Langton's-ant viewer, MVC + Visitor + Subject/Observer.
+All code in `src/` — a SOURCE ROOT, not a package (no `src/__init__.py`).
+
+Commands (Nix, primary): `nix develop` → `antlab`, `antlab-test`,
+`ruff check src`. Without Nix: `cd src && python -m pytest` (828 tests)
+or `python app.py`. Always run from inside `src/`.
+
+Hard rules — enforced by `src/tests/test_package_structure.py`:
+- Imports are bare (`from model...`); never `src.` prefixed.
+- Layering one-way: view → controller → model; `model/`+`utility/` never import PyQt6.
+- pytest rootdir must be `src/` (qt_api pyqt6 pin lives there); never pass `--qt-api`.
+- Root `pyproject.toml` is dead legacy config.
+
+Full brief: read `AGENTS.md` at the repo root before non-trivial changes.
